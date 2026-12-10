@@ -3,7 +3,7 @@ const productController = require("../controllers/product.controller");
 const verifyToken = require("../middlewares/auth");
 const authorize = require("../middlewares/rbac");
 const validate = require("../middlewares/validate");
-const { uploadImage } = require("../middlewares/upload");
+const { uploadImage, uploadCsv } = require("../middlewares/upload");
 const { ROLES } = require("../constants");
 const { idParamSchema } = require("../validators/common.validator");
 const {
@@ -15,6 +15,18 @@ const {
 const router = express.Router();
 
 router.use(verifyToken);
+
+router.get(
+  "/import-template",
+  authorize(ROLES.ADMIN),
+  productController.downloadCsvTemplate
+);
+router.post(
+  "/import-csv",
+  authorize(ROLES.ADMIN),
+  uploadCsv.single("file"),
+  productController.importCsv
+);
 
 router.get(
   "/",

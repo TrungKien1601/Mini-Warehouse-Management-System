@@ -1,30 +1,10 @@
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
 const multer = require("multer");
 const AppError = require("../utils/AppError");
+const { MIME_TO_EXT } = require("../services/upload.service");
 
-const UPLOAD_DIR = path.resolve(__dirname, "../../public/images");
+const memoryStorage = multer.memoryStorage();
 
-const MIME_TO_EXT = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-};
-
-const storage = multer.diskStorage({
-  destination(_req, _file, cb) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    cb(null, UPLOAD_DIR);
-  },
-  filename(_req, file, cb) {
-    const ext = MIME_TO_EXT[file.mimetype] || ".bin";
-    const uniqueName = `${Date.now()}-${crypto.randomUUID()}${ext}`;
-    cb(null, uniqueName);
-  },
-});
-
-function fileFilter(_req, file, cb) {
+function imageFileFilter(_req, file, cb) {
   if (!MIME_TO_EXT[file.mimetype]) {
     return cb(
       new AppError("Only JPEG, PNG, and WebP images are allowed", 400, {
@@ -36,11 +16,38 @@ function fileFilter(_req, file, cb) {
 }
 
 const uploadImage = multer({
-  storage,
-  fileFilter,
+  storage: memoryStorage,
+  fileFilter: imageFileFilter,
   limits: {
     fileSize: 2 * 1024 * 1024, // 2MB
   },
 });
 
-module.exports = { uploadImage, UPLOAD_DIR };
+const CSV_MIMES = new Set([
+  "text/csv",
+  "application/csv",
+  "application/vnd.ms-excel",
+  "text/plain",
+]);
+
+function csvFileFilter(_req, file, cb) {
+  const isCsvExt = (file.originalname || "").toLowerCase().endsWith(".csv");
+  if (!isCsvExt && !CSV_MIMES.has(file.mimetype)) {
+    return cb(
+      new AppError("Only .csv files are allowed for bulk import", 400, {
+        errorCode: "INVALID_FILE_TYPE",
+      })
+    );
+  }
+  return cb(null, true);
+}
+
+const uploadCsv = multer({
+  storage: memoryStorage,
+  fileFilter: csvFileFilter,
+  limits: {
+    fileSize: 1 * 1024 * 1024, // 1MB
+  },
+});
+
+module.exports = { uploadImage, uploadCsv };

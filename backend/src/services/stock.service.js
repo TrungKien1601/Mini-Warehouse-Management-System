@@ -5,16 +5,18 @@ const { MOVEMENT_TYPES } = require("../constants");
 const AppError = require("../utils/AppError");
 const { escapeRegex, buildPaginationMeta } = require("../utils/queryHelper");
 const { buildCsv } = require("../utils/csvExporter");
+const { runInTransaction, withSessionOption } = require("../utils/transactionHelper");
 
-function generateReferenceCode(type) {
+function generateReferenceCode(prefix) {
   const stamp = Date.now().toString(36).toUpperCase();
   const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
-  return `STK-${type}-${stamp}-${suffix}`;
+  return `STK-${prefix}-${stamp}-${suffix}`;
 }
 
 /**
  * Execute an atomic stock change (IN or OUT) and record an immutable audit log entry.
- * Uses a conditional $gte predicate on stock-out so concurrent requests cannot make stock negative.
+ * Uses MongoDB transactions on Replica Sets and conditional $gte predicates to prevent
+ * negative stock under concurrent requests.
  */
 async function executeStockMovement({ productId, type, quantity, note = "", userId }) {
   const delta = type === MOVEMENT_TYPES.IN ? quantity : -quantity;
@@ -23,41 +25,123 @@ async function executeStockMovement({ productId, type, quantity, note = "", user
       ? { _id: productId, isDeleted: false, quantity: { $gte: quantity } }
       : { _id: productId, isDeleted: false };
 
-  const updatedProduct = await Product.findOneAndUpdate(
-    query,
-    { $inc: { quantity: delta } },
-    { new: true }
-  );
+  const { movementId, updatedProduct } = await runInTransaction(async (session) => {
+    const opts = withSessionOption(session);
 
-  if (!updatedProduct) {
-    const product = await Product.findOne({ _id: productId, isDeleted: false }).select(
-      "quantity name sku"
+    const product = await Product.findOneAndUpdate(
+      query,
+      { $inc: { quantity: delta } },
+      { new: true, ...opts }
     );
+
     if (!product) {
-      throw new AppError("Product not found", 404, { errorCode: "PRODUCT_NOT_FOUND" });
+      const existing = await Product.findOne(
+        { _id: productId, isDeleted: false },
+        "quantity name sku",
+        opts
+      );
+      if (!existing) {
+        throw new AppError("Product not found", 404, { errorCode: "PRODUCT_NOT_FOUND" });
+      }
+      throw new AppError(
+        `Insufficient stock for ${existing.sku}: available ${existing.quantity}, requested ${quantity}`,
+        400,
+        { errorCode: "INSUFFICIENT_STOCK" }
+      );
     }
-    throw new AppError(
-      `Insufficient stock for ${product.sku}: available ${product.quantity}, requested ${quantity}`,
-      400,
-      { errorCode: "INSUFFICIENT_STOCK" }
+
+    const afterQty = product.quantity;
+    const beforeQty = afterQty - delta;
+
+    const [createdMovement] = await StockMovement.create(
+      [
+        {
+          productId: product._id,
+          type,
+          quantity,
+          beforeQty,
+          afterQty,
+          referenceCode: generateReferenceCode(type),
+          note,
+          performedBy: userId,
+        },
+      ],
+      opts
     );
-  }
 
-  const afterQty = updatedProduct.quantity;
-  const beforeQty = afterQty - delta;
-
-  const movement = await StockMovement.create({
-    productId: updatedProduct._id,
-    type,
-    quantity,
-    beforeQty,
-    afterQty,
-    referenceCode: generateReferenceCode(type),
-    note,
-    performedBy: userId,
+    return { movementId: createdMovement._id, updatedProduct: product };
   });
 
-  const populatedMovement = await StockMovement.findById(movement._id)
+  const populatedMovement = await StockMovement.findById(movementId)
+    .populate("productId", "sku name unit")
+    .populate("performedBy", "name email role");
+
+  return {
+    movement: populatedMovement,
+    product: updatedProduct,
+  };
+}
+
+/**
+ * Perform an Admin-only stocktake adjustment to reconcile physical counts with system stock.
+ * Uses optimistic concurrency (matching expected beforeQty) inside optional transaction.
+ */
+async function executeStockAdjustment({ productId, countedQuantity, note, userId }) {
+  const { movementId, updatedProduct } = await runInTransaction(async (session) => {
+    const opts = withSessionOption(session);
+
+    const current = await Product.findOne(
+      { _id: productId, isDeleted: false },
+      null,
+      opts
+    );
+    if (!current) {
+      throw new AppError("Product not found", 404, { errorCode: "PRODUCT_NOT_FOUND" });
+    }
+
+    const beforeQty = current.quantity;
+    if (beforeQty === countedQuantity) {
+      throw new AppError(
+        "Counted quantity matches current stock; no adjustment needed",
+        400,
+        { errorCode: "NO_STOCK_CHANGE" }
+      );
+    }
+
+    const product = await Product.findOneAndUpdate(
+      { _id: productId, isDeleted: false, quantity: beforeQty },
+      { $set: { quantity: countedQuantity } },
+      { new: true, ...opts }
+    );
+
+    if (!product) {
+      throw new AppError(
+        "Stock changed during adjustment; please refresh and retry",
+        409,
+        { errorCode: "CONCURRENT_STOCK_MODIFICATION" }
+      );
+    }
+
+    const [createdMovement] = await StockMovement.create(
+      [
+        {
+          productId: product._id,
+          type: MOVEMENT_TYPES.ADJUST,
+          quantity: Math.abs(countedQuantity - beforeQty),
+          beforeQty,
+          afterQty: countedQuantity,
+          referenceCode: generateReferenceCode("ADJ"),
+          note,
+          performedBy: userId,
+        },
+      ],
+      opts
+    );
+
+    return { movementId: createdMovement._id, updatedProduct: product };
+  });
+
+  const populatedMovement = await StockMovement.findById(movementId)
     .populate("productId", "sku name unit")
     .populate("performedBy", "name email role");
 
@@ -166,6 +250,7 @@ async function exportMovementsCsv(query) {
 
 module.exports = {
   executeStockMovement,
+  executeStockAdjustment,
   listMovements,
   exportMovementsCsv,
 };

@@ -15,6 +15,7 @@ import {
   extractErrorMessage,
   formatCurrency,
   formatDateTime,
+  getMovementBadgeClass,
 } from "../utils/formatters";
 
 export default function DashboardPage() {
@@ -223,11 +224,9 @@ export default function DashboardPage() {
                     </td>
                     <td className="py-2.5 pr-4">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          m.type === "IN"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${getMovementBadgeClass(
+                          m.type
+                        )}`}
                       >
                         {m.type === "IN" ? (
                           <ArrowDownLeft className="h-3 w-3" />

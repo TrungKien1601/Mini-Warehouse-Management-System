@@ -35,3 +35,9 @@ export function extractErrorMessage(error, fallback = "Something went wrong") {
   }
   return data?.message || error?.message || fallback;
 }
+
+export function getMovementBadgeClass(type) {
+  if (type === "IN") return "bg-emerald-100 text-emerald-700";
+  if (type === "OUT") return "bg-amber-100 text-amber-700";
+  return "bg-indigo-100 text-indigo-700";
+}

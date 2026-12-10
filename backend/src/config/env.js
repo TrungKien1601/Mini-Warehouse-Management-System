@@ -10,7 +10,18 @@ const env = {
   jwtSecret: process.env.JWT_SECRET || process.env.SECRET_KEY || "",
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "1d",
   clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
+    apiKey: process.env.CLOUDINARY_API_KEY || "",
+    apiSecret: process.env.CLOUDINARY_API_SECRET || "",
+  },
 };
+
+function isCloudinaryConfigured() {
+  return Boolean(
+    env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret
+  );
+}
 
 function validateEnv() {
   if (env.nodeEnv === "test") {
@@ -27,4 +38,4 @@ function validateEnv() {
   }
 }
 
-module.exports = { env, validateEnv };
+module.exports = { env, validateEnv, isCloudinaryConfigured };

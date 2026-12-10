@@ -23,6 +23,20 @@ function handleStockOperation(type, message) {
 const stockIn = handleStockOperation(MOVEMENT_TYPES.IN, "Stock-in recorded");
 const stockOut = handleStockOperation(MOVEMENT_TYPES.OUT, "Stock-out recorded");
 
+const adjustStock = asyncHandler(async (req, res) => {
+  const result = await stockService.executeStockAdjustment({
+    productId: req.body.productId,
+    countedQuantity: req.body.countedQuantity,
+    note: req.body.note,
+    userId: req.user._id,
+  });
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: "Stocktake adjustment recorded",
+    data: result,
+  });
+});
+
 const listMovements = asyncHandler(async (req, res) => {
   const { items, meta } = await stockService.listMovements(req.query);
   return sendSuccess(res, {
@@ -45,6 +59,7 @@ const exportMovements = asyncHandler(async (req, res) => {
 module.exports = {
   stockIn,
   stockOut,
+  adjustStock,
   listMovements,
   exportMovements,
 };

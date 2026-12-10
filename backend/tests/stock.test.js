@@ -108,4 +108,52 @@ describe("Stock In / Out & Concurrency Safety", () => {
     const finalProduct = await Product.findById(product._id);
     expect(finalProduct.quantity).toBe(2);
   });
+
+  test("ADMIN performs stocktake adjustment while STAFF is forbidden", async () => {
+    const { user: admin, token: adminToken } = await createUserAndLogin({
+      email: "admin@test.local",
+      role: ROLES.ADMIN,
+    });
+    const { token: staffToken } = await createUserAndLogin({
+      email: "staff@test.local",
+      role: ROLES.STAFF,
+    });
+    const { product } = await seedBasicCatalog(admin._id); // quantity = 10
+
+    const staffRes = await request(app)
+      .post("/api/v1/stock/adjust")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({
+        productId: product._id.toString(),
+        countedQuantity: 7,
+        note: "Cycle count variance",
+      });
+    expect(staffRes.status).toBe(403);
+
+    const noChangeRes = await request(app)
+      .post("/api/v1/stock/adjust")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        productId: product._id.toString(),
+        countedQuantity: 10,
+        note: "Matches system count",
+      });
+    expect(noChangeRes.status).toBe(400);
+
+    const adjustRes = await request(app)
+      .post("/api/v1/stock/adjust")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        productId: product._id.toString(),
+        countedQuantity: 7,
+        note: "Physical stocktake damaged 3 units",
+      });
+
+    expect(adjustRes.status).toBe(201);
+    expect(adjustRes.body.data.product.quantity).toBe(7);
+    expect(adjustRes.body.data.movement.type).toBe("ADJUST");
+    expect(adjustRes.body.data.movement.beforeQty).toBe(10);
+    expect(adjustRes.body.data.movement.afterQty).toBe(7);
+    expect(adjustRes.body.data.movement.quantity).toBe(3);
+  });
 });

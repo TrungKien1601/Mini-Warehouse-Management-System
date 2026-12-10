@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, History, Search } from "lucide-react";
+import { Download, History, Printer, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { stockApi } from "../api/wmsApi";
 import Pagination from "../components/Pagination";
-import { extractErrorMessage, formatDateTime } from "../utils/formatters";
+import PrintSlipModal from "../components/PrintSlipModal";
+import {
+  extractErrorMessage,
+  formatDateTime,
+  getMovementBadgeClass,
+} from "../utils/formatters";
 
 export default function MovementHistoryPage() {
   const [movements, setMovements] = useState([]);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [printMovement, setPrintMovement] = useState(null);
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -119,6 +125,7 @@ export default function MovementHistoryPage() {
           <option value="">All Types</option>
           <option value="IN">Stock-In (IN)</option>
           <option value="OUT">Stock-Out (OUT)</option>
+          <option value="ADJUST">Stocktake Adjust (ADJUST)</option>
         </select>
 
         <input
@@ -170,6 +177,7 @@ export default function MovementHistoryPage() {
                   <th className="px-4 py-3">Performed By</th>
                   <th className="px-4 py-3">Note</th>
                   <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3 text-right">Slip</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -180,11 +188,9 @@ export default function MovementHistoryPage() {
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          m.type === "IN"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${getMovementBadgeClass(
+                          m.type
+                        )}`}
                       >
                         {m.type}
                       </span>
@@ -208,6 +214,16 @@ export default function MovementHistoryPage() {
                     <td className="px-4 py-3 text-xs text-slate-500">
                       {formatDateTime(m.createdAt)}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        title="Print Warehouse Slip"
+                        onClick={() => setPrintMovement(m)}
+                        className="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                      >
+                        <Printer className="h-4 w-4" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -216,6 +232,11 @@ export default function MovementHistoryPage() {
         )}
         <Pagination meta={meta} onPageChange={setPage} />
       </div>
+
+      <PrintSlipModal
+        movement={printMovement}
+        onClose={() => setPrintMovement(null)}
+      />
     </div>
   );
 }

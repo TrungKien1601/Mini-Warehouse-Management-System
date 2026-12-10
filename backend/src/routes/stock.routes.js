@@ -6,6 +6,7 @@ const validate = require("../middlewares/validate");
 const { ROLES } = require("../constants");
 const {
   stockOperationBodySchema,
+  stockAdjustmentBodySchema,
   listMovementsQuerySchema,
 } = require("../validators/stock.validator");
 
@@ -24,6 +25,12 @@ router.post(
   authorize(ROLES.ADMIN, ROLES.STAFF),
   validate({ body: stockOperationBodySchema }),
   stockController.stockOut
+);
+router.post(
+  "/adjust",
+  authorize(ROLES.ADMIN),
+  validate({ body: stockAdjustmentBodySchema }),
+  stockController.adjustStock
 );
 router.get(
   "/movements",

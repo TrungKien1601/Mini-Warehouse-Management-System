@@ -41,11 +41,23 @@ export const productApi = {
       })
       .then((r) => r.data),
   remove: (id) => axiosClient.delete(`/products/${id}`).then((r) => r.data),
+  downloadImportTemplate: () =>
+    axiosClient.get("/products/import-template", { responseType: "blob" }),
+  importCsv: (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return axiosClient
+      .post("/products/import-csv", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data);
+  },
 };
 
 export const stockApi = {
   stockIn: (payload) => axiosClient.post("/stock/in", payload).then((r) => r.data),
   stockOut: (payload) => axiosClient.post("/stock/out", payload).then((r) => r.data),
+  adjust: (payload) => axiosClient.post("/stock/adjust", payload).then((r) => r.data),
   listMovements: (params) =>
     axiosClient.get("/stock/movements", { params }).then((r) => r.data),
   exportCsv: (params) =>

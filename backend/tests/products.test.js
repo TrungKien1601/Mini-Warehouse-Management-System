@@ -128,4 +128,49 @@ describe("Products, Categories & Inventory Rules", () => {
       .set("Authorization", `Bearer ${adminToken}`);
     expect(searchDeleted.body.data).toHaveLength(0);
   });
+
+  test("ADMIN bulk imports products from CSV with row-level error reporting", async () => {
+    const { user: admin, token: adminToken } = await createUserAndLogin({
+      email: "admin@test.local",
+      role: ROLES.ADMIN,
+    });
+    const { token: staffToken } = await createUserAndLogin({
+      email: "staff@test.local",
+      role: ROLES.STAFF,
+    });
+    await seedBasicCatalog(admin._id);
+
+    const templateRes = await request(app)
+      .get("/api/v1/products/import-template")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(templateRes.status).toBe(200);
+    expect(templateRes.text).toContain("sku,name,categoryName");
+
+    const csvContent = [
+      "sku,name,categoryName,supplierName,unit,costPrice,sellingPrice,quantity,minStock,description",
+      'CSV-SKU-01,"USB-C Docking Station",Electronics,"Saigon Tech",pcs,500,750,8,3,"Docking hub"',
+      'SKU-TEST-001,"Duplicate Existing SKU",Electronics,,pcs,100,150,2,1,"Should skip"',
+      'X,"Bad Negative Price",Electronics,,pcs,-10,50,1,1,"Invalid row"',
+    ].join("\n");
+
+    const staffRes = await request(app)
+      .post("/api/v1/products/import-csv")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .attach("file", Buffer.from(csvContent), "products.csv");
+    expect(staffRes.status).toBe(403);
+
+    const importRes = await request(app)
+      .post("/api/v1/products/import-csv")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .attach("file", Buffer.from(csvContent), "products.csv");
+
+    expect(importRes.status).toBe(201);
+    expect(importRes.body.data.importedCount).toBe(1);
+    expect(importRes.body.data.failedCount).toBe(2);
+    expect(importRes.body.data.importedSkus).toEqual(["CSV-SKU-01"]);
+
+    const movements = await StockMovement.find({ note: "Imported via bulk CSV" });
+    expect(movements).toHaveLength(1);
+    expect(movements[0].afterQty).toBe(8);
+  });
 });

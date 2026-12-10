@@ -126,6 +126,20 @@ const swaggerSpec = {
         responses: { 201: { description: "Product created" } },
       },
     },
+    "/products/import-template": {
+      get: {
+        tags: ["Products"],
+        summary: "Download CSV template for bulk SKU import (Admin)",
+        responses: { 200: { description: "CSV template stream" } },
+      },
+    },
+    "/products/import-csv": {
+      post: {
+        tags: ["Products"],
+        summary: "Bulk import SKUs from CSV file (Admin)",
+        responses: { 201: { description: "Import summary with row errors" } },
+      },
+    },
     "/products/{id}": {
       get: {
         tags: ["Products"],
@@ -166,6 +180,16 @@ const swaggerSpec = {
         responses: {
           201: { description: "Stock decreased & movement logged" },
           400: { description: "Insufficient stock" },
+        },
+      },
+    },
+    "/stock/adjust": {
+      post: {
+        tags: ["Stock Operations"],
+        summary: "Admin stocktake adjustment to reconcile physical counts",
+        responses: {
+          201: { description: "Stock adjusted & ADJUST movement logged" },
+          403: { description: "Admin role required" },
         },
       },
     },

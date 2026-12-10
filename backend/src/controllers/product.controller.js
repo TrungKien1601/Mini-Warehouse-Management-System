@@ -1,4 +1,5 @@
 const productService = require("../services/product.service");
+const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
 const { sendSuccess } = require("../utils/apiResponse");
 
@@ -52,10 +53,37 @@ const deleteProduct = asyncHandler(async (req, res) => {
   });
 });
 
+const importCsv = asyncHandler(async (req, res) => {
+  if (!req.file || !req.file.buffer) {
+    throw new AppError("CSV file is required", 400, { errorCode: "FILE_REQUIRED" });
+  }
+  const result = await productService.importProductsFromCsv(
+    req.file.buffer,
+    req.user._id
+  );
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: `Imported ${result.importedCount} product(s)`,
+    data: result,
+  });
+});
+
+const downloadCsvTemplate = asyncHandler(async (_req, res) => {
+  const csv = productService.getImportCsvTemplate();
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader(
+    "Content-Disposition",
+    'attachment; filename="mini-wms-products-template.csv"'
+  );
+  return res.status(200).send(csv);
+});
+
 module.exports = {
   listProducts,
   getProduct,
   createProduct,
   updateProduct,
   deleteProduct,
+  importCsv,
+  downloadCsvTemplate,
 };

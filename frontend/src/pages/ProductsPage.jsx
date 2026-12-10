@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Plus,
+  Upload,
   Search,
   Edit2,
   Trash2,
@@ -14,6 +15,7 @@ import { categoryApi, productApi, supplierApi } from "../api/wmsApi";
 import { useAuth } from "../hooks/useAuth";
 import Pagination from "../components/Pagination";
 import ProductFormModal from "../components/ProductFormModal";
+import CsvImportModal from "../components/CsvImportModal";
 import StockActionModal from "../components/StockActionModal";
 import ConfirmModal from "../components/ConfirmModal";
 import {
@@ -40,6 +42,7 @@ export default function ProductsPage() {
   const [page, setPage] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [stockModal, setStockModal] = useState({
     open: false,
@@ -120,17 +123,27 @@ export default function ProductsPage() {
           </p>
         </div>
         {isAdmin && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProduct(null);
-              setFormOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add Product
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Upload className="h-4 w-4" />
+              Import CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setFormOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              Add Product
+            </button>
+          </div>
         )}
       </div>
 
@@ -346,6 +359,12 @@ export default function ProductsPage() {
         suppliers={suppliers}
         onSaved={loadProducts}
         onClose={() => setFormOpen(false)}
+      />
+
+      <CsvImportModal
+        open={importOpen}
+        onImported={loadProducts}
+        onClose={() => setImportOpen(false)}
       />
 
       <StockActionModal
